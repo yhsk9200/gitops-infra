@@ -7,12 +7,12 @@ MLOps 실행계획(CLAUDE.md)의 Step 0(tailnet 편입)·Step 1(MinIO@NAS)을 �
 [ADR-0008](adr/0008-mlops-platform-pivot.md)·[ADR-0009](adr/0009-isolated-ml-experiment-cluster.md).
 
 **전제 (2026-07-16 실측)**: 운영 단말(Mac)은 이미 tailnet 편입 완료
-(`100.114.123.60`, yhsk9200 계정). 남은 편입 대상은 OCI 노드와 NAS 두 대.
+(`<mac-tailnet-ip>`, yhsk9200 계정). 남은 편입 대상은 OCI 노드와 NAS 두 대.
 tailnet IP는 장비당 최초 1회 배정 후 고정되므로, 여기서 확정되는 IP를 git
 매니페스트(`MLFLOW_S3_ENDPOINT_URL`)에 하드코딩해도 안전하다.
 
-> **Step 0 완료 (2026-07-18 실측)**: 노드 `aporiax-instance` = `100.69.52.25`,
-> NAS `yhs-ds920` = `100.69.142.125`. 3자 상호 ping 성공(노드 경로는 DERP
+> **Step 0 완료 (2026-07-18 실측)**: 노드 `aporiax-instance` = `<oci-tailnet-ip>`,
+> NAS `<nas-host>` = `<nas-tailnet-ip>`. 3자 상호 ping 성공(노드 경로는 DERP
 > 릴레이 — 아래 0.1 참고), 방식 C kubectl 전환 완료. 본문 중 취소선/정정
 > 표기는 검증 과정에서 기각된 가설의 기록이다.
 
@@ -20,10 +20,10 @@ tailnet IP는 장비당 최초 1회 배정 후 고정되므로, 여기서 확정
 
 ## Step 0: tailnet 편입
 
-### 0.1 OCI 노드 (144.24.81.104, Ubuntu arm64)
+### 0.1 OCI 노드 (<oci-node-ip>, Ubuntu arm64)
 
 ```bash
-ssh -i ~/.ssh/id_rsa ubuntu@144.24.81.104
+ssh -i ~/.ssh/id_rsa ubuntu@<oci-node-ip>
 curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
 # → 출력되는 인증 URL을 브라우저에서 열어 yhsk9200 계정으로 승인
@@ -89,7 +89,7 @@ sed -i '' 's|https://127.0.0.1:6443|https://aporiax-instance:6443|' ~/.kube/oci-
 KUBECONFIG=~/.kube/oci-platform-tailnet.yaml kubectl get nodes   # Ready 확인
 ```
 
-tailnet **IP**(`100.69.52.25`)로 붙고 싶은 경우에만 SAN에 IP가 없어
+tailnet **IP**(`<oci-tailnet-ip>`)로 붙고 싶은 경우에만 SAN에 IP가 없어
 tls-san 추가가 필요하다 — 단축명 방식이 노드 무변경이라 우선.
 (이 방식의 전제 = tailnet 장비명과 노드 호스트네임 일치. 장비명을 바꾸면
 깨지므로 바꾸지 말 것.) 방식 B SSH 터널은 tailnet 장애 폴백으로 유지 —
@@ -104,12 +104,12 @@ tls-san 추가가 필요하다 — 단축명 방식이 노드 무변경이라 �
 **원계획(tailnet IP 바인딩)은 이 NAS에서 불가** — DSM에 TUN 디바이스가 없어
 Tailscale이 **userspace networking 모드**로 동작하고, 이 모드에서는
 `tailscale0` 인터페이스도, 호스트에 배정된 100.x IP도 존재하지 않아
-`-p 100.69.142.125:...` 바인딩이 실패한다. 대신 userspace 모드의 정석 구성:
+`-p <nas-tailnet-ip>:...` 바인딩이 실패한다. 대신 userspace 모드의 정석 구성:
 **컨테이너를 127.0.0.1에 바인딩**하면 tailscaled가 tailnet 인바운드 TCP를
 127.0.0.1로 프록시해 준다 (실측: DSM 5000/5001이 tailnet IP로 접속됨 —
 프록시 동작 증명). 공인·LAN 어디에도 안 열리므로 노출 표면은 tailnet IP
 바인딩보다 오히려 좁다. **클러스터 쪽 엔드포인트는 변경 없음** —
-`http://100.69.142.125:9000`으로 접속하면 tailscaled가 받아서 로컬 MinIO로
+`http://<nas-tailnet-ip>:9000`으로 접속하면 tailscaled가 받아서 로컬 MinIO로
 넘긴다.
 
 DSM Container Manager UI는 바인딩 IP 지정을 지원하지 않으므로
@@ -139,7 +139,7 @@ userspace 모드의 트레이드오프 (수용):
   무해).
 - 프록시는 TCP 전용 (S3는 TCP라 무관).
 - tailnet의 **모든** 장비가 프록시를 통해 도달 가능 — 현재 tailnet에 타
-  사용자 장비(choco8411)가 있으므로, 신경 쓰이면 Tailscale ACL로 9000
+  사용자 장비가 있으므로, 신경 쓰이면 Tailscale ACL로 9000
   접근을 노드·운영 단말로 한정 (미해결 항목 "tailnet ACL 설계"의 일부).
 
 - **핀 태그 = `RELEASE.2025-09-07T16-13-09Z`** (2026-07-18 Docker Hub 실측 —
@@ -167,7 +167,7 @@ userspace 모드의 트레이드오프 (수용):
 실측). **Linux 컨테이너 mc는 정상**(go1.24.6 linux/arm64 실측) — 컨테이너로
 실행한다. NAS에서 실행하면 루프백 바인딩에 직결이라 프록시 의존도 없어
 **권장**. Mac(OrbStack)에서 실행해도 됨 — 컨테이너→tailnet 라우팅 실측
-확인, alias만 `http://100.69.142.125:9000`으로.
+확인, alias만 `http://<nas-tailnet-ip>:9000`으로.
 
 ```bash
 # NAS에서 (MinIO 기동한 SSH 세션 이어서) — 컨테이너 셸 진입

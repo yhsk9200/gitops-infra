@@ -18,14 +18,14 @@ OCI Always Free의 Arm Ampere A1 할당이 **4 OCPU / 24GB에서 2 OCPU / 12GB�
 
 ## 결정
 
-**"통째로 제거"가 아니라 "lean하게 우선순위화"한다.** 플랫폼 정체성(GitOps + IAM + 레지스트리 + 메트릭/알림)을 모두 라이브로 유지하되, 자원 비중이 크고 config·rule·스크린샷으로 충분히 문서화되는 부분을 줄인다.
+**"통째로 제거"가 아니라 "lean하게 우선순위화"한다.** 플랫폼 정체성(GitOps + IAM + 레지스트리 + 메트릭/알림)을 모두 라이브로 유지하되, 자원 비중이 크고 상시 가동 필요성이 낮은 부분을 on-demand로 분리한다.
 
 ### 상시 가동 (lean)
 
 - ArgoCD App-of-Apps, SealedSecrets, cert-manager
 - PostgreSQL (외부 DB 패턴)
 - Keycloak (dev 프리셋 512Mi/1Gi)
-- Harbor — **단, Trivy는 비활성화**(`trivy.enabled: false`). Trivy는 DB 갱신+스캔 시 ~1Gi로 최대 스파이크 원인이고 GitOps 데모에 가장 비핵심
+- Harbor: **단, Trivy는 비활성화**(`trivy.enabled: false`). Trivy는 DB 갱신+스캔 시 ~1Gi로 최대 스파이크 원인이고, 현재 상시 운영 워크로드 대비 우선순위가 낮다.
 - 메트릭: Prometheus(**retention 15d→5d, limit 2Gi→1Gi, storage 50Gi→20Gi**) + Grafana + Alertmanager + kube-state-metrics + node-exporter + PrometheusRule(alerting v1)
 
 추정 상시 사용량 **~6.0Gi / 12GB** → 실질 헤드룸 확보.
@@ -33,7 +33,7 @@ OCI Always Free의 Arm Ampere A1 할당이 **4 OCPU / 24GB에서 2 OCPU / 12GB�
 ### On-demand (`apps-ondemand/`)
 
 - **로그 스택(Loki + Alloy)** 을 root app-of-apps 스캔 대상(`apps/`)에서 제외해 `apps-ondemand/`로 분리. 평소 미가동, `kubectl apply -f apps-ondemand/`로 띄웠다 내린다.
-  - 근거: 로그 스택은 ~0.8Gi로 비중이 크고, 평상시 로그는 `kubectl logs`로 충분하며, 파이프라인 증거는 일시 기동 후 스크린샷으로 확보 가능
+  - 근거: 로그 스택은 ~0.8Gi로 비중이 크고, 평상시 로그는 `kubectl logs`로 충분하며, 장애 분석이나 수집 파이프라인 검증이 필요할 때만 일시 기동해 사용한다.
   - Grafana의 Loki 데이터소스 배선은 유지 → 띄우면 추가 설정 없이 연결
   - Trivy 스캔도 같은 의미의 on-demand(필요 시 일시 enable)
 

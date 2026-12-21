@@ -9,6 +9,16 @@ OCI Always Free 단일 노드(Ampere A1, 2 OCPU / 12GB) k3s 위에 플랫폼 공
 > **🔴 라이브 데모 — [pulse.aporiax.duckdns.org](https://pulse.aporiax.duckdns.org)**
 > 이 플랫폼 위에 온보딩된 첫 제품 테넌트([aporiax-pulse](https://github.com/yhsk9200/aporiax-pulse)). 클러스터의 실시간 상태(토폴로지 · ArgoCD 앱 인벤토리 · 노드 메트릭 · TLS 인증서 만료 · 최근 배포 피드 · active alerts)를 노출하는 대시보드입니다. 온보딩 판단과 격리 경계는 [ADR-0007](docs/adr/0007-first-product-tenant-onboarding.md).
 
+### `aporiax` 생태계 지도
+
+| 레포 | 구분 / 실행 위치 | 역할 | `gitops-infra`와의 관계 |
+| --- | --- | --- | --- |
+| **`gitops-infra`** *(이 레포)* | 프로덕션 플랫폼 (OCI k3s) | 공용 인프라(ArgoCD · PostgreSQL · Keycloak · Prometheus/Grafana/Alertmanager · MLflow) 및 테넌트 경계·알림 룰 소유 | 루트 App-of-Apps 컨트롤 플레인 |
+| **[aporiax-pulse](https://github.com/yhsk9200/aporiax-pulse)** | 제품 테넌트 (`product-pulse`, 공개 TLS) | 클러스터 실시간 상태·배포 피드·인증서·알림 대시보드 (Next.js) | 전용 AppProject 평면 리프로 온보딩 + 플랫폼 소유 ArgoCD read RBAC ([ADR-0007](docs/adr/0007-first-product-tenant-onboarding.md)) |
+| **[aporiax-forecast](https://github.com/yhsk9200/aporiax-forecast)** | MLOps 제품 테넌트 (`product-forecast`, 내부 서빙) | 클러스터 텔레메트리 예측 학습 CronJob · 이미지 베이킹 승격 PR · FastAPI 서빙 | MLflow/Prometheus 소비, 드리프트 룰·대시보드는 `gitops-infra` 소유 ([ADR-0010](docs/adr/0010-telemetry-forecaster-tenant-and-promotion.md)) |
+| **[aporiax-lab](https://github.com/yhsk9200/aporiax-lab)** | 격리 실험 플레인 (Mac OrbStack k3s) | LLM/ML 실험 클러스터(Ollama · LiteLLM · Open WebUI · eval Job) | 컨트롤 플레인 완전 분리, tailnet 단방향 2경로만 연결(OCI Grafana←Lab Prometheus, Lab→OCI MLflow) ([ADR-0009](docs/adr/0009-isolated-ml-experiment-cluster.md)) |
+| **`aporiax-triage`** *(예정)* | 운영 자동화 테넌트 *(계획)* | Alertmanager 알림·메트릭 기반 인시던트 1차 트리아지 및 원인 분석 보조 | 프로덕션 알림·관측 파이프라인과 연동 예정(격리 테넌트 경계 계승) |
+
 ## 1. 이 레포가 보여주는 것
 
 - **App of Apps + sync wave 의존성 설계** — 시크릿 컨트롤러 → 시크릿 → 스토리지/TLS → DB → IAM → 관측성/MLOps → 알림·대시보드·제품 테넌트 순서를 wave로 강제
@@ -291,12 +301,12 @@ Keycloak은 `helm-values/iam/keycloak-values-prod.yaml`을 사용하여 [aporiax
 ### Observability / Alerting
 
 - **메트릭 상시 · 로그 on-demand**: Prometheus/Grafana/Alertmanager는 lean 설정(retention 5d, 1Gi limit)으로 상시 가동하고, Loki/Alloy는 `apps-ondemand/`에서 필요 시 기동합니다 ([ADR-0004](docs/adr/0004-refit-platform-for-12gb-free-tier.md)).
-- **Telegram 알림 파이프라인**: Alertmanager가 `telegram-platform` receiver로 알림을 전송합니다(봇 토큰은 `alertmanager-telegram-token` SealedSecret 격리). 메타 알림(`Watchdog`, `InfoInhibitor`)은 `null`로 라우팅해 노이즈를 차단했고, Prometheus `externalUrl`을 tailnet NodePort(`http://100.69.52.25:30900`)로 지정해 텔레그램 알림의 Source 링크를 바로 열 수 있습니다.
+- **Telegram 알림 파이프라인**: Alertmanager가 `telegram-platform` receiver로 알림을 전송합니다(봇 토큰은 `alertmanager-telegram-token` SealedSecret 격리). 메타 알림(`Watchdog`, `InfoInhibitor`)은 `null`로 라우팅해 노이즈를 차단했고, Prometheus `externalUrl`을 tailnet NodePort(`http://<oci-tailnet-ip>:30900`)로 지정해 텔레그램 알림의 Source 링크를 바로 열 수 있습니다.
 - **커스텀 룰 & 대시보드**:
   - `manifests/monitoring/rules/platform-rules.yaml` — `platform-*` 네임스페이스 제네릭 가용성·용량·스크레이프 룰
   - `manifests/monitoring/rules/forecast-rules.yaml` — `aporiax-forecast` 예측 오차 recording rule + persistence 베이스라인 대비 드리프트(`ForecastModelDrift`)·staleness 룰
   - `manifests/monitoring/dashboards/forecast-dashboard.yaml` — Grafana sidecar 자동 프로비저닝 대시보드(예측 vs 실측)
-- **실험 플레인 관측 연결 (ADR-0009 계약 ②)**: OCI Grafana에 `aporiax-lab-prometheus`(`http://100.105.255.40:30090`, tailnet)가 읽기 단방향 datasource로 연결되어 있습니다. Mac 미가동 시 해당 패널만 no data로 표시되며 가용성 알림은 걸지 않습니다.
+- **실험 플레인 관측 연결 (ADR-0009 계약 ②)**: OCI Grafana에 `aporiax-lab-prometheus`(`http://<lab-tailnet-ip>:30090`, tailnet)가 읽기 단방향 datasource로 연결되어 있습니다. Mac 미가동 시 해당 패널만 no data로 표시되며 가용성 알림은 걸지 않습니다.
 
 - [docs/platform-observability-checklist.md](docs/platform-observability-checklist.md) · [docs/platform-alerting-todo.md](docs/platform-alerting-todo.md)
 
@@ -331,7 +341,7 @@ Keycloak은 `helm-values/iam/keycloak-values-prod.yaml`을 사용하여 [aporiax
 
 ## 11. 현재 상태와 서비스 접속
 
-**현재 상태**: OCI 단일 노드(`144.24.81.104` / tailnet `aporiax-instance` `100.69.52.25`, k3s `v1.32.13`, arm64)에서 플랫폼 공용 인프라(PostgreSQL · Keycloak · Prometheus/Grafana/Alertmanager · MLflow)와 제품 테넌트 3종(`aporiax-pulse`, `aporiax-forecast`, `family-routine-reward-app`)이 ArgoCD로 운영 중입니다. 클러스터 `kubectl` 접근은 Tailscale 기반 방식 C(`~/.kube/oci-platform-tailnet.yaml`, `aporiax-instance:6443`)로 전환되었고 SSH 터널(방식 B)을 폴백으로 유지합니다 ([접근 가이드](docs/cluster-access-kubeconfig.md)).
+**현재 상태**: OCI 단일 노드(`<oci-node-ip>` / tailnet `aporiax-instance` `<oci-tailnet-ip>`, k3s `v1.32.13`, arm64)에서 플랫폼 공용 인프라(PostgreSQL · Keycloak · Prometheus/Grafana/Alertmanager · MLflow)와 제품 테넌트 3종(`aporiax-pulse`, `aporiax-forecast`, `family-routine-reward-app`)이 ArgoCD로 운영 중입니다. 클러스터 `kubectl` 접근은 Tailscale 기반 방식 C(`~/.kube/oci-platform-tailnet.yaml`, `aporiax-instance:6443`)로 전환되었고 SSH 터널(방식 B)을 폴백으로 유지합니다 ([접근 가이드](docs/cluster-access-kubeconfig.md)).
 
 ### 서비스 접속
 
@@ -340,8 +350,8 @@ Keycloak은 `helm-values/iam/keycloak-values-prod.yaml`을 사용하여 [aporiax
 | aporiax-pulse (상태 대시보드) | [pulse.aporiax.duckdns.org](https://pulse.aporiax.duckdns.org) | 공개 (Let's Encrypt TLS) |
 | Grafana | [aporiax.duckdns.org](https://aporiax.duckdns.org) | 공개 (Keycloak `platform` realm SSO) |
 | Keycloak | [aporiax-auth.duckdns.org](https://aporiax-auth.duckdns.org) | 공개 (`platform` realm) |
-| Prometheus | `http://100.69.52.25:30900` | **tailnet 전용 NodePort** (공인 차단, 알림 Source 링크용) |
-| MLflow | `http://100.69.52.25:30500` | **tailnet 전용 NodePort** (공인 차단, `aporiax-lab` 기록 · 베이킹 CI용) |
+| Prometheus | `http://<oci-tailnet-ip>:30900` | **tailnet 전용 NodePort** (공인 차단, 알림 Source 링크용) |
+| MLflow | `http://<oci-tailnet-ip>:30500` | **tailnet 전용 NodePort** (공인 차단, `aporiax-lab` 기록 · 베이킹 CI용) |
 | ArgoCD / Alertmanager | `kubectl port-forward` | **의도적 비공개** — 컨트롤 플레인성 UI ([접근 가이드](docs/cluster-access-kubeconfig.md)) |
 | aporiax-forecast (`/predict`, `/metrics`) | 클러스터 내부 ClusterIP | **의도적 비공개** — Prometheus 스크레이프·내부 소비 전용 (Ingress 불허) |
 

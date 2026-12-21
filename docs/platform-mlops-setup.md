@@ -16,7 +16,7 @@ Unhealthy에 머문다("머지 = 배포"는 여기서도 예외 없음).
 > 가 기준 절차다. 아래는 게이트 요약.
 
 - [x] **1. tailnet 편입 (OCI 노드 + NAS)** — ✅ 2026-07-18 검증 완료: 노드
-      `aporiax-instance`=`100.69.52.25`, NAS `yhs-ds920`=`100.69.142.125`,
+      `aporiax-instance`=`<oci-tailnet-ip>`, NAS `<nas-host>`=`<nas-tailnet-ip>`,
       3자 상호 ping 성공(노드 경로는 DERP — 직결 승격은 Security List UDP
       41641 개방 시). kubeconfig 방식 C 전환 완료(노드 무변경 — 런북 0.4).
 - [x] **2. NAS에 MinIO 기동** — ✅ 2026-07-18 완료: 127.0.0.1 바인딩 +
@@ -87,7 +87,7 @@ kubectl config current-context                       # 확인 습관: oci-platfo
   > DB는 "password authentication failed"(2차), S3는 "SignatureDoesNotMatch"
   > (3차)가 실링된 사례가 있었다. **두 값 모두** 실링 직전에 실제 인증을
   > 검증하고, 통과한 문자열을 같은 셸에서 그대로 실링한다. S3 검증은 mc
-  > 컨테이너에서 `mc alias set chk http://100.69.142.125:9000 mlflow "$SK"
+  > 컨테이너에서 `mc alias set chk http://<nas-tailnet-ip>:9000 mlflow "$SK"
   > && mc ls chk/mlflow-artifacts`. DB 검증:
   > ```
   > kubectl exec -i platform-db-postgres-postgresql-0 -n platform-db -c postgresql -- \
@@ -122,7 +122,7 @@ kubectl config current-context                       # 확인 습관: oci-platfo
   이 저장소 어디에도 남기지 않는다.
 
 - [x] **6. tailnet IP 치환** — ✅ 2026-07-18 반영: `MLFLOW_S3_ENDPOINT_URL`
-      = `http://100.69.142.125:9000` (NAS tailnet IP는 장비 고정이라 MinIO
+      = `http://<nas-tailnet-ip>:9000` (NAS tailnet IP는 장비 고정이라 MinIO
       기동 전 선반영 가능).
 - [ ] **7. 커스텀 이미지 선빌드** — 머지 전 GHCR에 `ghcr.io/yhsk9200/mlflow:v3.6.0-pg1`이
       이미 존재해야 `validate.yaml`의 arm64 가드가 통과한다(가드는 존재하는

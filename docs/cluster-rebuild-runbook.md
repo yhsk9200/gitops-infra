@@ -10,7 +10,7 @@
 
 | 표기 | 의미 | 현재 클러스터 값 |
 |---|---|---|
-| `<NODE_IP>` | 새 OCI 단일 노드 공인 IP | `158.179.169.201` |
+| `<NODE_IP>` | 새 OCI 단일 노드 공인 IP | `<legacy-oci-ip>` |
 
 ---
 
@@ -18,7 +18,7 @@
 
 - 기존 2 인스턴스 정리 → **2 OCPU / 12GB 단일 인스턴스** 재구성 (Always Free 축소 반영, ADR-0004. 주의: 2026-06-15부 정책 확정으로 **terminate한 4/24 인스턴스는 상위 사양으로 재생성 불가** — 재구축은 반드시 2/12를 전제하고, 현 노드가 4/24 grandfather라도 그 shape는 일회성 자산으로 취급)
 - 부트 볼륨 용량 확인 (local-path PV가 노드 디스크를 사용 — 실제 사용량이 디스크를 넘지 않도록 주의)
-- 산출물: `<NODE_IP>` = `158.179.169.201` (발급 완료), SSH 접속 확인 (포트 22, `~/.ssh/id_rsa`)
+- 산출물: `<NODE_IP>` = `<legacy-oci-ip>` (발급 완료), SSH 접속 확인 (포트 22, `~/.ssh/id_rsa`)
 
 ---
 
@@ -174,9 +174,9 @@ kubectl -n argocd get applications -w
 
 ---
 
-## Phase 4 — IP 교체 + 문서 갱신 — ✅ 완료 (`158.179.169.201`)
+## Phase 4 — IP 교체 + 문서 갱신 — ✅ 완료 (`<legacy-oci-ip>`)
 
-노드 IP가 `158.179.169.201`로 확정되어, 동작에 영향을 주는 config와 운영 문서·README의 호스트/주소를 실제 IP로 치환했다. 본 런북은 재사용 가능한 절차 템플릿이므로 명령 예시에는 `<NODE_IP>` 표기를 그대로 둔다(상단 플레이스홀더 표에 확정값 기재).
+노드 IP가 `<legacy-oci-ip>`로 확정되어, 동작에 영향을 주는 config와 운영 문서·README의 호스트/주소를 실제 IP로 치환했다. 본 런북은 재사용 가능한 절차 템플릿이므로 명령 예시에는 `<NODE_IP>` 표기를 그대로 둔다(상단 플레이스홀더 표에 확정값 기재).
 
 ### config (동작 영향) — 치환 완료
 - ~~`helm-values/registry/harbor-values.yaml`~~ — 당시 치환 완료했으나 Harbor는 이후 [ADR-0006](adr/0006-remove-harbor-registry-off-cluster.md)으로 제거됨
@@ -185,7 +185,7 @@ kubectl -n argocd get applications -w
 
 README, `docs/cluster-access-kubeconfig.md`, `docs/platform-backup-restore-runbook.md`의 호스트/주소를 실제 IP로 치환하고 CLAUDE.md 상태도 갱신했다. (`docs/harbor-push-pull-checklist.md`는 Harbor와 함께 제거됨)
 
-> 향후 노드 IP가 다시 바뀌면 위 운영 문서의 호스트를 새 IP로 갱신한다 (`grep -rln '158.179.169.201'`로 범위 확인 후 sed).
+> 향후 노드 IP가 다시 바뀌면 위 운영 문서의 호스트를 새 IP로 갱신한다 (`grep -rln '<legacy-oci-ip>'`로 범위 확인 후 sed).
 
 ---
 

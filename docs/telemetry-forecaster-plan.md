@@ -66,7 +66,7 @@
 
 **문제**: 승격 시 CI가 champion 모델 아티팩트를 서빙 이미지에 베이킹해야 하는데, GitHub Actions 러너는 **tailnet 밖**이고 MLflow/NAS는 tailnet 전용이라 아티팩트를 못 가져온다. (ADR-0008 리뷰에서 이미 식별한 갭.)
 
-**해소(권장)**: 베이킹 워크플로우에서 `tailscale/github-action`으로 러너를 **ephemeral 노드로 tailnet에 임시 편입** → MLflow NodePort(`100.69.52.25:30500`)에서 champion 모델 pull → 베이킹 → GHCR push → 태그 범프 PR. ephemeral auth key는 GH secret(수동 발급).
+**해소(권장)**: 베이킹 워크플로우에서 `tailscale/github-action`으로 러너를 **ephemeral 노드로 tailnet에 임시 편입** → MLflow NodePort(`<oci-tailnet-ip>:30500`)에서 champion 모델 pull → 베이킹 → GHCR push → 태그 범프 PR. ephemeral auth key는 GH secret(수동 발급).
 
 **대안(fallback)**: in-cluster bake Job(클러스터 안에서 MLflow 접근·GHCR push·PR 생성). CI가 아니라 클러스터가 베이킹 주체가 되는 셈이라 "CI가 베이킹" 논지에서 살짝 벗어남 → 권장안이 막힐 때만.
 

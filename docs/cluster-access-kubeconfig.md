@@ -43,7 +43,7 @@ k3s API 서버는 `6443/tcp`에서 동작합니다. 이 포트를 OCI Security L
 
 ### B. SSH 터널 + 로컬 kubeconfig — 기본 채택
 
-이미 노드 SSH 접근(`144.24.81.104:22`, OCI 키)이 있으므로, **추가 인프라 없이** 가장 안전하게 시작할 수 있는 방식입니다.
+이미 노드 SSH 접근(`<oci-node-ip>:22`, OCI 키)이 있으므로, **추가 인프라 없이** 가장 안전하게 시작할 수 있는 방식입니다.
 
 핵심 아이디어: API 6443은 노드 로컬(`127.0.0.1`)에만 열어두고, SSH 로컬 포트 포워딩으로 운영자 PC의 `localhost:6443`을 노드의 `localhost:6443`에 연결합니다. kubeconfig의 `server`는 `https://127.0.0.1:6443`을 그대로 두면 인증서 SAN(`127.0.0.1`은 k3s 기본 SAN에 포함)과도 어긋나지 않습니다.
 
@@ -69,7 +69,7 @@ k3s API 서버는 `6443/tcp`에서 동작합니다. 이 포트를 OCI Security L
 
 MLOps Phase A(`tailnet-minio-runbook.md`)에서 노드가 tailnet에 편입되면서
 방식 C가 활성화됐습니다. 노드 tailnet 장비명 `aporiax-instance`
-(`100.69.52.25`), kubeconfig는 `~/.kube/oci-platform-tailnet.yaml`.
+(`<oci-tailnet-ip>`), kubeconfig는 `~/.kube/oci-platform-tailnet.yaml`.
 
 - 운영자별 디바이스 인증/ACL로 접근을 통제합니다.
 - SSH 터널을 매번 띄울 필요가 없습니다.
@@ -83,7 +83,7 @@ tailnet 장비명이 호스트네임과 동일해 MagicDNS 단축명이 그대�
 일치합니다. 그래서 kubeconfig `server`를 IP가 아닌
 `https://aporiax-instance:6443`으로 두면 인증서 변경·k3s 재시작 없이
 검증이 통과합니다 (`kubectl get nodes` 실측 성공). tailnet **IP**로
-붙는 경우에만 `--tls-san` 추가가 필요합니다 — SAN에 `100.69.52.25`는
+붙는 경우에만 `--tls-san` 추가가 필요합니다 — SAN에 `<oci-tailnet-ip>`는
 없음(openssl 실측).
 
 방식 B(SSH 터널)는 tailnet 장애 시 폴백으로 유지합니다. 아래 절차 서술은
@@ -106,7 +106,7 @@ sudo cat /etc/rancher/k3s/k3s.yaml
 ```bash
 # 운영자 PC에서 (SCP, 22 포트)
 scp -i ~/.ssh/id_rsa -P 22 \
-  ubuntu@144.24.81.104:/etc/rancher/k3s/k3s.yaml \
+  ubuntu@<oci-node-ip>:/etc/rancher/k3s/k3s.yaml \
   ~/.kube/oci-platform.yaml
 ```
 
@@ -126,7 +126,7 @@ kubectl --kubeconfig ~/.kube/oci-platform.yaml config rename-context default oci
 ### 4. SSH 터널 기동
 
 ```bash
-ssh -i ~/.ssh/id_rsa -p 22 -N -L 6443:127.0.0.1:6443 ubuntu@144.24.81.104
+ssh -i ~/.ssh/id_rsa -p 22 -N -L 6443:127.0.0.1:6443 ubuntu@<oci-node-ip>
 ```
 
 - `-N`: 원격 명령 없이 포트 포워딩만 수행
