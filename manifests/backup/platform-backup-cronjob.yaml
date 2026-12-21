@@ -21,7 +21,9 @@
 # kubectl exec 대신 Service로 직접 붙으므로 exec 권한도 필요 없다.
 #
 # 검증 경계: 반출 후 NAS 사본을 되받아 checksum을 재검증한다(런북 §7의 4단계).
-# minio/mc 이미지에 sha256sum이 있어 별도 이미지 없이 가능하다(실측 확인).
+# bitnamilegacy/minio-client(Debian 12) 이미지에 sha256sum/cmp가 있어 별도
+# 이미지 없이 가능하다. (공식 minio/mc Docker Hub 이미지가 제거돼 bitnamilegacy
+# 계열로 통일 — arm64 가드 검증 포함.)
 # =============================================================================
 apiVersion: v1
 kind: ConfigMap
@@ -98,6 +100,7 @@ data:
     # 세트 루트에서 실행한다.
     set -eu
     umask 077
+    export HOME=/tmp
 
     ID="$(cat /work/BACKUP_ID)"
     [ -n "$ID" ] || { echo "[export:ERROR] BACKUP_ID가 비어 있습니다" >&2; exit 1; }
@@ -245,7 +248,7 @@ spec:
                 capabilities: { drop: ["ALL"] }
           containers:
             - name: export
-              image: minio/mc:RELEASE.2025-08-13T08-35-41Z
+              image: docker.io/bitnamilegacy/minio-client:2025.7.21-debian-12-r3
               command: ["/scripts/export.sh"]
               env:
                 # NAS tailnet 주소 — MLflow가 아티팩트를 쓰는 것과 같은 엔드포인트.

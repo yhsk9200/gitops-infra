@@ -289,7 +289,7 @@ kubectl port-forward -n platform-iam svc/platform-iam-keycloak 8080:80
 파드 하나가 두 단계로 돈다. 두 컨테이너 모두 `readOnlyRootFilesystem: true`로 실행되며, 백업 데이터는 노드 디스크가 아닌 `Memory`(tmpfs) `emptyDir`만 경유하고 검증 성공 직후 삭제된다.
 
 1. **initContainer `dump`** — postgres 서버와 **같은 이미지**(pg_dump 메이저 버전 일치). Service로 직접 접속해 `keycloak_db`·`mlflow_db`를 `pg_dump -Fc`로 덤프하고 `pg_restore --list`로 아카이브 유효성을 확인한 뒤 `manifest.yaml`·`checksums.sha256`을 만든다.
-2. **container `export`** — `minio/mc`. `Memory` `emptyDir`(`/tmp/mc`)에 `0600` 설정 파일을 직접 작성해 자격증명의 CLI 인자 노출을 막고, 세트를 `nas/platform-backups/<backup_id>/`로 올린 뒤 **되받아 로컬 원본 `checksums.sha256` 기준으로 재검증**한다(§7의 4단계를 자동화한 것).
+2. **container `export`** — `bitnamilegacy/minio-client`(`mc`). `Memory` `emptyDir`(`/tmp/mc`)에 `0600` 설정 파일을 직접 작성해 자격증명의 CLI 인자 노출을 막고, 세트를 `nas/platform-backups/<backup_id>/`로 올린 뒤 **되받아 로컬 원본 `checksums.sha256` 기준으로 재검증**한다(§7의 4단계를 자동화한 것).
 
 API 접근이 필요 없어 서비스어카운트 토큰을 마운트하지 않고, postgres에 `kubectl exec` 대신 Service로 붙으므로 exec 권한도 없다.
 

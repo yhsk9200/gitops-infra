@@ -40,7 +40,7 @@ NS="${NS:-platform-db}"
 SECRET_NAME="${SECRET_NAME:-platform-backup-nas-secret}"
 CONTROLLER_NAME="${CONTROLLER_NAME:-sealed-secrets-controller}"
 CONTROLLER_NS="${CONTROLLER_NS:-platform-system}"
-MC_IMAGE="${MC_IMAGE:-minio/mc:RELEASE.2025-08-13T08-35-41Z}"     # arm64 가드 등록 태그
+MC_IMAGE="${MC_IMAGE:-docker.io/bitnamilegacy/minio-client:2025.7.21-debian-12-r3}" # arm64 가드 등록 태그
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SEALED_OUT="$REPO_DIR/manifests/security/platform-backup-nas-sealed-secret.yaml"
 PLAINTEXT_OUT="${PLAINTEXT_OUT:-$HOME/platform-backup-nas.secret}"
@@ -145,30 +145,47 @@ read -rs MC_ROOT_PW; echo
 [ -n "$MC_ROOT_PW" ] || die "비밀번호가 비어 있습니다."
 export MC_ROOT_USER MC_ROOT_PW MINIO_ENDPOINT
 
-WORK="$(mktemp -d)"; chmod 700 "$WORK"; mkdir -p "$WORK/mc" "$WORK/mcb"
+WORK="$(mktemp -d)"; chmod 700 "$WORK"
 
 # mc를 컨테이너로 실행합니다 — Apple Silicon 네이티브 바이너리 크래시 이력
 # (docs/tailnet-minio-runbook.md). 비밀값은 -e 로만 전달하고, 명령 인자는
 # 문자열 접합 없이 위치 매개변수(_ "$@")로 넘겨 셸 인젝션을 차단합니다.
+# 설정 디렉토리는 일회용 컨테이너 내부 /tmp/mc(umask 077)에만 두어 호스트
+# 디스크 잔류와 비루트(UID 1001) 마운트 권한 충돌을 함께 방지합니다.
 mc_root() {
   docker run --rm -i \
     -e MINIO_ENDPOINT -e MC_ROOT_USER -e MC_ROOT_PW \
-    -v "$WORK/mc:/root/.mc" -v "$WORK:/work" \
     --entrypoint sh "$MC_IMAGE" -c '
       set -eu
-      mc alias set r "$MINIO_ENDPOINT" "$MC_ROOT_USER" "$MC_ROOT_PW" </dev/null >/dev/null 2>&1 || exit 91
-      exec mc "$@"
+      umask 077
+      export HOME=/tmp
+      mc --config-dir /tmp/mc alias set r "$MINIO_ENDPOINT" "$MC_ROOT_USER" "$MC_ROOT_PW" </dev/null >/dev/null 2>&1 || exit 91
+      exec mc --config-dir /tmp/mc "$@"
     ' _ "$@"
+}
+
+mc_root_policy_create() {
+  docker run --rm -i \
+    -e MINIO_ENDPOINT -e MC_ROOT_USER -e MC_ROOT_PW \
+    --entrypoint sh "$MC_IMAGE" -c '
+      set -eu
+      umask 077
+      export HOME=/tmp
+      cat > /tmp/policy.json
+      mc --config-dir /tmp/mc alias set r "$MINIO_ENDPOINT" "$MC_ROOT_USER" "$MC_ROOT_PW" </dev/null >/dev/null 2>&1 || exit 91
+      exec mc --config-dir /tmp/mc admin policy create r "$1" /tmp/policy.json
+    ' _ "$POLICY" < "$WORK/policy.json"
 }
 
 mc_root_add_user() {
   docker run --rm -i \
     -e MINIO_ENDPOINT -e MC_ROOT_USER -e MC_ROOT_PW -e BK_USER -e BK_PW \
-    -v "$WORK/mc:/root/.mc" -v "$WORK:/work" \
     --entrypoint sh "$MC_IMAGE" -c '
       set -eu
-      mc alias set r "$MINIO_ENDPOINT" "$MC_ROOT_USER" "$MC_ROOT_PW" </dev/null >/dev/null 2>&1 || exit 91
-      exec mc admin user add r "$BK_USER" "$BK_PW"
+      umask 077
+      export HOME=/tmp
+      mc --config-dir /tmp/mc alias set r "$MINIO_ENDPOINT" "$MC_ROOT_USER" "$MC_ROOT_PW" </dev/null >/dev/null 2>&1 || exit 91
+      exec mc --config-dir /tmp/mc admin user add r "$BK_USER" "$BK_PW"
     '
 }
 
@@ -217,7 +234,7 @@ cat > "$WORK/policy.json" <<JSON
 }
 JSON
 
-mc_root admin policy create r "$POLICY" /work/policy.json >/dev/null \
+mc_root_policy_create >/dev/null \
   || die "정책 생성/갱신에 실패했습니다."
 mc_root admin policy info r "$POLICY" >/dev/null \
   || die "정책 등록 확인에 실패했습니다."
@@ -269,11 +286,12 @@ c_step "5/6  실제로 의도한 권한만 있는지 검증"
 mc_bk() {
   docker run --rm -i \
     -e MINIO_ENDPOINT -e BK_USER -e BK_PW \
-    -v "$WORK/mcb:/root/.mc" \
     --entrypoint sh "$MC_IMAGE" -c '
       set -eu
-      mc alias set b "$MINIO_ENDPOINT" "$BK_USER" "$BK_PW" </dev/null >/dev/null 2>&1 || exit 91
-      exec mc "$@"
+      umask 077
+      export HOME=/tmp
+      mc --config-dir /tmp/mc alias set b "$MINIO_ENDPOINT" "$BK_USER" "$BK_PW" </dev/null >/dev/null 2>&1 || exit 91
+      exec mc --config-dir /tmp/mc "$@"
     ' _ "$@"
 }
 
