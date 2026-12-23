@@ -21,3 +21,11 @@ metadata:
   labels:
     app.kubernetes.io/part-of: product-forecast
     app.kubernetes.io/managed-by: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: product-triage
+  labels:
+    app.kubernetes.io/part-of: product-triage
+    app.kubernetes.io/managed-by: argocd
