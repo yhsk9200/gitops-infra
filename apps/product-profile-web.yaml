@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: product-profile-web
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: product-profile
+  source:
+    repoURL: https://github.com/yhsk9200/aporiax-profile.git
+    targetRevision: main
+    path: deploy/manifests/web
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: product-profile
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

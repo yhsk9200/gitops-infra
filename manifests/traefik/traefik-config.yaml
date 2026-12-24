@@ -14,6 +14,10 @@ metadata:
   namespace: kube-system
 spec:
   valuesContent: |-
+    # 테넌트 네임스페이스 Ingress에서 kube-system 공통 Middleware(봇 차단/RateLimit) 참조 허용
+    providers:
+      kubernetesCRD:
+        allowCrossNamespace: true
     # 차트 39.x 스키마: redirections는 ports.web."http" 하위다 (http 단계 누락 시
     # 오류 없이 조용히 무시됨 — helm job 로그의 REVISION 증가만 보고 성공으로 오판 주의)
     ports:

@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: product-profile
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: "aporiax-profile product tenant — public engineering profile + future private Career OS (ADR-0005/ADR-0007)"
+  sourceRepos:
+    - https://github.com/yhsk9200/aporiax-profile.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: product-profile
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: Service
+    - group: apps
+      kind: Deployment
+    - group: networking.k8s.io
+      kind: Ingress
+    # Private GHCR imagePullSecrets 및 향후 Phase 2 인증 토큰용 SealedSecret 허용
+    - group: bitnami.com
+      kind: SealedSecret

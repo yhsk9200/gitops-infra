@@ -29,3 +29,11 @@ metadata:
   labels:
     app.kubernetes.io/part-of: product-triage
     app.kubernetes.io/managed-by: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: product-profile
+  labels:
+    app.kubernetes.io/part-of: product-profile
+    app.kubernetes.io/managed-by: argocd
