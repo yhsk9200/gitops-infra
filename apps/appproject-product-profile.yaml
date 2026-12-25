@@ -22,6 +22,9 @@ spec:
       kind: Deployment
     - group: networking.k8s.io
       kind: Ingress
-    # Private GHCR imagePullSecrets 및 향후 Phase 2 인증 토큰용 SealedSecret 허용
+    # Private GHCR imagePullSecrets 및 Phase 2 인증 토큰용 SealedSecret 허용
     - group: bitnami.com
       kind: SealedSecret
+    # Phase 2 Career OS SQLite 영속화용 PVC 허용
+    - group: ""
+      kind: PersistentVolumeClaim
